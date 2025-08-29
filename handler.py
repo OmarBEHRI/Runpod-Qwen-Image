@@ -17,17 +17,50 @@ COMFYUI_URL = "http://127.0.0.1:8188"
 OUTPUT_DIR = "/comfyui/output"
 
 def wait_for_comfyui():
-    """Wait for ComfyUI to be ready"""
-    max_retries = 30
+    """Wait for ComfyUI to be ready - ensures at least 3 minutes wait time"""
+    max_retries = 90  # 90 retries * 2 seconds = 180 seconds (3 minutes)
+    start_time = time.time()
+    
+    print("🚀 Starting ComfyUI health check...")
+    print(f"📍 ComfyUI URL: {COMFYUI_URL}")
+    print("⏰ Will wait up to 3 minutes for ComfyUI to be ready")
+    
     for i in range(max_retries):
         try:
+            # Check if ComfyUI is responding
             response = requests.get(f"{COMFYUI_URL}/system_stats", timeout=10)
             if response.status_code == 200:
-                print("✅ ComfyUI is ready!")
-                return True
-        except requests.exceptions.RequestException:
-            print(f"⏳ Waiting for ComfyUI... ({i+1}/{max_retries})")
-            time.sleep(2)
+                elapsed_time = time.time() - start_time
+                print(f"✅ ComfyUI is ready! (took {elapsed_time:.1f}s)")
+                
+                # Verify ComfyUI has the required endpoints
+                try:
+                    queue_response = requests.get(f"{COMFYUI_URL}/queue", timeout=5)
+                    if queue_response.status_code == 200:
+                        print("✅ ComfyUI queue endpoint verified")
+                        return True
+                    else:
+                        print(f"⚠️ ComfyUI queue endpoint not ready (status: {queue_response.status_code})")
+                except requests.exceptions.RequestException as e:
+                    print(f"⚠️ ComfyUI queue endpoint check failed: {str(e)}")
+                    
+        except requests.exceptions.RequestException as e:
+            elapsed_time = time.time() - start_time
+            print(f"⏳ Waiting for ComfyUI... ({i+1}/{max_retries}) - {elapsed_time:.1f}s elapsed")
+            
+            # Add more detailed error info for debugging
+            if i % 15 == 0 and i > 0:  # Every 30 seconds
+                print(f"🔍 Connection details: {str(e)}")
+                
+        time.sleep(2)
+    
+    elapsed_time = time.time() - start_time
+    print(f"❌ ComfyUI failed to start after {elapsed_time:.1f}s ({max_retries} retries)")
+    print("💡 This could indicate:")
+    print("   - ComfyUI service is not running in the container")
+    print("   - Models are still downloading/loading")
+    print("   - Insufficient system resources (GPU/RAM)")
+    print(f"   - Network connectivity issues to {COMFYUI_URL}")
     return False
 
 def queue_prompt(workflow):
